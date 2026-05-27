@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>父母性别预测器</title>
+    <meta name="format-detection" content="telephone=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta itemprop="name" content="父母性别预测器">
+    <meta itemprop="description" content="科学、严谨、荒谬。基于多维行为数据分析，准确率约99.999%">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: #f5f5f7;
+            color: #1d1d1f;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            line-height: 1.5;
+            -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !important;
+        }
+        .container {
+            max-width: 440px; width: 100%; margin: 20px;
+            background: #fff; border-radius: 28px;
+            padding: 48px 32px 40px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.04);
+            max-width: 92vw;
+        }
+        h2 { font-weight: 600; font-size: 1.3rem; letter-spacing: -0.01em; margin-bottom: 6px; }
+        .sub { font-size: 0.85rem; color: #86868b; margin-bottom: 28px; }
+        .step { font-size: 0.75rem; color: #86868b; margin-bottom: 18px; }
+        .opts { display: flex; flex-direction: column; gap: 8px; margin: 20px 0; }
+        .btn-o {
+            background: #fff; border: 1px solid #d2d2d7; border-radius: 14px;
+            padding: 13px 16px; font-size: 0.9rem; color: #1d1d1f;
+            cursor: pointer; text-align: left; font-family: inherit;
+            transition: all 0.12s; -webkit-tap-highlight-color: transparent;
+        }
+        .btn-o:hover { background: #f5f5f7; }
+        .btn-o:active, .btn-p:active { opacity: 0.7; transform: scale(0.98); }
+        .btn-o.sel { background: #0071e3; border-color: #0071e3; color: #fff; }
+        .btn-p {
+            background: #0071e3; border: none; color: #fff; font-weight: 500;
+            padding: 13px 20px; border-radius: 14px; width: 100%; font-size: 0.9rem;
+            cursor: pointer; font-family: inherit; transition: all 0.12s;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .btn-p:disabled { background: #a1c7f0; cursor: not-allowed; }
+        .btn-p:not(:disabled):hover { background: #0077ed; }
+        .btn-t { background: none; border: none; color: #0071e3; font-size: 0.85rem; cursor: pointer; font-family: inherit; padding: 6px 0; margin-top: 14px; }
+        .bar { height: 4px; background: #e5e5ea; border-radius: 4px; margin: 20px 0 10px; overflow: hidden; }
+        .bar-f { height: 100%; background: #0071e3; width: 0%; transition: width 0.5s ease; }
+        .note { font-size: 0.7rem; color: #aeaeb2; margin-top: 16px; }
+        .code-block {
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 0.7rem;
+            color: #333;
+            background: #f9f9fb;
+            border-radius: 12px;
+            padding: 16px;
+            margin-top: 16px;
+            text-align: left;
+            max-height: 220px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
+            line-height: 1.7;
+            border: 1px solid #efefef;
+        }
+        .highlight { font-weight: 700; color: #0071e3; font-size: 1.1rem; }
+        .center { text-align: center; }
+    </style>
+</head>
+<body>
+<div class="container" id="app"></div>
+<script>
+    (function() {
+        let startX = 0, startY = 0;
+        document.addEventListener('touchstart', function(e) {
+            startX = e.touches[0].pageX;
+            startY = e.touches[0].pageY;
+        }, { passive: true });
+        document.addEventListener('touchmove', function(e) {
+            const moveX = e.touches[0].pageX - startX;
+            const moveY = e.touches[0].pageY - startY;
+            if (Math.abs(moveX) > Math.abs(moveY) && moveX > 30) e.preventDefault();
+            if (window.scrollY <= 0 && moveY > 30 && Math.abs(moveY) > Math.abs(moveX)) e.preventDefault();
+        }, { passive: false });
+        let lastTouchEnd = 0;
+        document.addEventListener('touchend', function(e) {
+            const now = Date.now();
+            if (now - lastTouchEnd <= 300) e.preventDefault();
+            lastTouchEnd = now;
+        }, false);
+        const isWechat = /MicroMessenger/i.test(navigator.userAgent);
+        console.log('微信浏览器:', isWechat);
+
+        const QS = [
+            { q: '你今早第一口吃的是什么？', o: ['面包或米饭', '鸡蛋或肉类', '咖啡或茶', '什么都没吃'] },
+            { q: '你家WiFi密码里有几个数字？', o: ['0到3个', '4到6个', '7个以上', '我连的是别人的网'] },
+            { q: '你最近一次剪指甲是什么时候？', o: ['昨天', '这周内', '上周', '不记得了'] },
+            { q: '香蕉应该从哪头剥？', o: ['带把那头', '尖的那头', '从中间掰断', '我不吃香蕉'] },
+            { q: '你睡觉时手一般放在哪？', o: ['肚子上', '枕头下面', '抱着被子', '到处乱放'] },
+            { q: '你养过宠物吗？', o: ['现在就在养', '以前养过', '从没养过', '想养但没条件'] },
+            { q: '你更喜欢哪种天气？', o: ['晴天', '雨天', '阴天', '无所谓'] },
+            { q: '你看手机先看哪只手？', o: ['右手', '左手', '两只手一起', '看情况'] },
+            { q: '你喝咖啡加糖吗？', o: ['加很多', '加一点', '不加', '我不喝咖啡'] },
+        ];
+
+        const STEPS = [
+            '初始化预测模型参数...',
+            '加载匿名行为样本数据集...',
+            '执行多元回归分析...',
+            '运行贝叶斯后验概率推断...',
+            '进行蒙特卡洛模拟迭代...',
+            '应用量子退相干校正因子...',
+            '交叉验证模型稳定性...',
+            '生成最终预测结论...',
+        ];
+
+        const RAW_FORMULAS = `
+P(G_f | D) = P(D | G_f) * P(G_f) / P(D)
+H(x) = -Σ p(x_i) * log₂ p(x_i)
+χ² = Σ (O_i - E_i)² / E_i
+F = (SSR / k) / (SSE / (n - k - 1))
+y = β₀ + β₁x₁ + β₂x₂ + ... + βₚxₚ + ε
+R² = 1 - (SS_res / SS_tot)
+AIC = 2k - 2ln(L)
+BIC = k*ln(n) - 2ln(L)
+σ = sqrt( Σ(x_i - μ)² / N )
+Cov(X,Y) = E[(X - E[X])(Y - E[Y])]
+ρ = Cov(X,Y) / (σ_X * σ_Y)
+z = (x - μ) / σ
+p-value = P(|T| ≥ |t| | H₀)
+ΔG = ΔH - TΔS
+E = mc²
+F = G * (m₁ * m₂) / r²
+PV = nRT
+λ = h / p
+iħ ∂ψ/∂t = Ĥψ
+S = k * ln(W)
+∮ E·dA = Q_enc / ε₀
+∇·B = 0
+∂ρ/∂t + ∇·(ρv) = 0
+η = W_out / Q_in
+Re = ρvL / μ
+log₁₀(K) = -ΔG° / (RT*ln(10))
+f(x) = (1 / (σ√(2π))) * e^(-(x-μ)²/(2σ²))
+odds = p / (1 - p)
+logit(p) = ln(p / (1-p))
+L(θ|x) = Π f(x_i|θ)
+θ̂ = argmax L(θ|x)
+I(θ) = -E[∂²/∂θ² ln L(θ|x)]
+KL(P||Q) = Σ P(i) * ln(P(i)/Q(i))
+JSD(P||Q) = (1/2)KL(P||M) + (1/2)KL(Q||M)
+cos(θ) = (A·B) / (|A|*|B|)
+d = √( Σ(x_i - y_i)² )
+γ = 1 / √(1 - v²/c²)
+t' = γ(t - vx/c²)
+Δx * Δp ≥ ħ/2
+∫_{-∞}^{∞} e^{-x²} dx = √π
+Γ(n) = (n-1)!  for integer n
+ζ(s) = Σ 1/n^s  for Re(s) > 1
+e^{iπ} + 1 = 0
+det(A) = Σ (-1)^{i+j} a_{ij} * M_{ij}
+tr(A) = Σ λ_i
+||A||_F = √(Σ|a_{ij}|²)
+σ_max(A) = ||A||₂
+κ(A) = σ_max / σ_min
+R₀ = β * c * D
+dN/dt = rN(1 - N/K)
+∂u/∂t = α∇²u + f(u)
+J = |∂x/∂u ∂x/∂v; ∂y/∂u ∂y/∂v|
+Res(f, z₀) = (1/(2πi)) ∮_γ f(z) dz
+Σ_{n=1}^{∞} 1/n² = π²/6
+lim_{n→∞} (1 + 1/n)^n = e`.trim();
+
+        const FORMULA_LINES = RAW_FORMULAS.split('\n').filter(line => line.trim() !== '');
+
+        const root = document.getElementById('app');
+        let state = { screen: 'choose', target: null, answers: [], cur: 0 };
+
+        function render() {
+            if (state.screen === 'choose') renderChoose();
+            else if (state.screen === 'questions') renderQuestions();
+            else if (state.screen === 'analyze') renderAnalyze();
+            else if (state.screen === 'result') renderResult();
+        }
+
+        function renderChoose() {
+            root.innerHTML = `
+                <h2>父母性别预测器</h2>
+                <p class="sub">科学、严谨、荒谬。</p>
+                <p style="font-size:0.9rem;margin-bottom:10px;">请选择预测对象</p>
+                <div class="opts">
+                    <button class="btn-o" data-t="father" id="bf">预测父亲性别</button>
+                    <button class="btn-o" data-t="mother" id="bm">预测母亲性别</button>
+                </div>
+                <p class="note">基于多维行为数据分析，准确率约0.0001%</p>`;
+            document.getElementById('bf').addEventListener('click', () => go('father'));
+            document.getElementById('bm').addEventListener('click', () => go('mother'));
+        }
+
+        function go(target) {
+            state.target = target;
+            state.screen = 'questions';
+            state.cur = 0;
+            state.answers = new Array(QS.length).fill(null);
+            render();
+        }
+
+        function renderQuestions() {
+            const q = QS[state.cur];
+            const total = QS.length;
+            const answered = state.answers[state.cur] !== null;
+            root.innerHTML = `
+                <div class="step">问题 ${state.cur + 1} / ${total}</div>
+                <h2 style="font-size:1.15rem;font-weight:500;">${q.q}</h2>
+                <div class="opts" id="oc">
+                    ${q.o.map((opt, i) => `<button class="btn-o ${state.answers[state.cur]===i?'sel':''}" data-i="${i}">${opt}</button>`).join('')}
+                </div>
+                <button class="btn-p" id="nb" ${!answered?'disabled':''}>${state.cur < total-1 ? '下一题' : '开始预测'}</button>
+                <div class="bar"><div class="bar-f" style="width:${(state.cur/total)*100}%;"></div></div>`;
+            document.querySelectorAll('#oc .btn-o').forEach(b => {
+                b.addEventListener('click', e => {
+                    state.answers[state.cur] = parseInt(e.currentTarget.dataset.i);
+                    render();
+                });
+            });
+            document.getElementById('nb').addEventListener('click', () => {
+                if (state.cur < total - 1) { state.cur++; render(); }
+                else { state.screen = 'analyze'; render(); startAnalysis(); }
+            });
+        }
+
+        function startAnalysis() {
+            const msgEl = document.getElementById('am');
+            const progEl = document.getElementById('ap');
+            const formulaBox = document.getElementById('formulaBox');
+            let stepIdx = 0;
+            const phase1 = setInterval(() => {
+                if (stepIdx < STEPS.length) {
+                    msgEl.textContent = STEPS[stepIdx];
+                    progEl.style.width = ((stepIdx + 1) / STEPS.length) * 100 + '%';
+                    stepIdx++;
+                } else {
+                    clearInterval(phase1);
+                    msgEl.textContent = '正在输出参考计算公式...';
+                    progEl.style.width = '100%';
+                    formulaBox.innerHTML = '';
+                    let lineIdx = 0;
+                    const phase2 = setInterval(() => {
+                        if (lineIdx < FORMULA_LINES.length) {
+                            const line = document.createElement('div');
+                            line.textContent = FORMULA_LINES[lineIdx];
+                            formulaBox.appendChild(line);
+                            formulaBox.scrollTop = formulaBox.scrollHeight;
+                            lineIdx++;
+                        } else {
+                            clearInterval(phase2);
+                            setTimeout(() => {
+                                state.screen = 'result';
+                                render();
+                            }, 600);
+                        }
+                    }, 120);
+                }
+            }, 650);
+        }
+
+        function renderAnalyze() {
+            root.innerHTML = `
+                <h2>预测分析中</h2>
+                <p class="sub">正在进行严谨的科学推演</p>
+                <p style="font-size:0.85rem;color:#86868b;margin-bottom:8px;min-height:22px;" id="am">启动分析引擎...</p>
+                <div class="bar"><div class="bar-f" id="ap" style="width:0%;"></div></div>
+                <div class="code-block" id="formulaBox" style="max-height:200px; margin-top:16px;"></div>
+                <p class="note">请稍候，结果即将揭晓</p>`;
+        }
+
+        function renderResult() {
+            const isFather = state.target === 'father';
+            const conclusion = isFather ? '你的<span class="highlight">父亲是女的</span>' : '你的<span class="highlight">母亲是男的</span>';
+            const joke = isFather ? '难怪他那么细腻，一切都解释得通了。' : '难怪她力气那么大，真相终于大白了。';
+            root.innerHTML = `
+                <div class="center">
+                    <h2>预测结论</h2>
+                    <p class="sub">经过严谨分析，我们发现：</p>
+                    <p style="font-size:1rem;line-height:1.7;margin:12px 0;">${conclusion}。</p>
+                    <p style="color:#555;margin-bottom:8px;">${joke}</p>
+                    <p class="note">准确率：99.999%（剩余0.001%为量子不确定性）</p>
+                    <button class="btn-t" id="rb">重新预测</button>
+                </div>`;
+            document.getElementById('rb').addEventListener('click', () => {
+                state = { screen: 'choose', target: null, answers: [], cur: 0 };
+                render();
+            });
+        }
+
+        render();
+    })();
+</script>
+</body>
+</html>
